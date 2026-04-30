@@ -1,0 +1,76 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environment
+venv-convo/
+venv/
+.venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs & temp
+*.log
+*.tmp
+r1.txt
+
+# Data & databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Large data files
+*.csv
+*.json
+!package.json
+!package-lock.json
+
+# Archives
+*.zip
+*.tar.gz
+*.tar
+*.gz
+
+# Model weights & ML artifacts
+*.pt
+*.pth
+*.onnx
+*.bin
+*.safetensors
+*.pkl
+*.pickle
+
+# CUDA / compiled
+*.so
+*.dylib
+*.dll
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Coverage & testing
+.coverage
+htmlcov/
+.pytest_cache/

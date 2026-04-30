@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Voice Agent</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            margin: 0;
+            padding: 0;
+            position: relative;
+        }
+
+        .container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .background-blur {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            z-index: -1;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(20px);
+            border-radius: 30px;
+            padding: 50px 40px;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+        }
+
+        .logo {
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 30px;
+            background: linear-gradient(135deg, #ff6b6b, #4ecdc4);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        h1 {
+            color: white;
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .subtitle {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 16px;
+            margin-bottom: 40px;
+            font-weight: 400;
+        }
+
+        .status-container {
+            margin-bottom: 40px;
+            position: relative;
+        }
+
+        .status {
+            font-size: 18px;
+            font-weight: 600;
+            color: white;
+            margin-bottom: 20px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .status.disconnected .status-indicator {
+            background: #ff6b6b;
+            box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.7);
+        }
+
+        .status.connecting .status-indicator {
+            background: #feca57;
+            animation: pulse 1.5s infinite;
+        }
+
+        .status.connected .status-indicator {
+            background: #48cae4;
+            animation: pulse-success 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(254, 202, 87, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(254, 202, 87, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(254, 202, 87, 0); }
+        }
+
+        @keyframes pulse-success {
+            0% { box-shadow: 0 0 0 0 rgba(72, 202, 228, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(72, 202, 228, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(72, 202, 228, 0); }
+        }
+
+        .connect-button {
+            position: relative;
+            width: 120px;
+            height: 120px;
+            border: none;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff6b6b, #ee5a52);
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 15px 35px rgba(255, 107, 107, 0.4);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .connect-button:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(255, 107, 107, 0.6);
+        }
+
+        .connect-button:active {
+            transform: translateY(-2px);
+        }
+
+        .connect-button.connected {
+            background: linear-gradient(135deg, #48cae4, #0077b6);
+            box-shadow: 0 15px 35px rgba(72, 202, 228, 0.4);
+        }
+
+        .connect-button.connected:hover {
+            box-shadow: 0 20px 40px rgba(72, 202, 228, 0.6);
+        }
+
+        .connect-button::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            transition: all 0.3s ease;
+        }
+
+        .connect-button:active::before {
+            width: 120px;
+            height: 120px;
+        }
+
+        .button-icon {
+            font-size: 24px;
+            transition: all 0.3s ease;
+        }
+
+        .wave-container {
+            position: absolute;
+            bottom: -50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 50px;
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .wave-container.active {
+            opacity: 1;
+        }
+
+        .wave {
+            width: 4px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.6);
+            margin: 0 2px;
+            border-radius: 2px;
+            display: inline-block;
+            animation: wave 1.2s ease-in-out infinite;
+        }
+
+        .wave:nth-child(2) { animation-delay: 0.1s; }
+        .wave:nth-child(3) { animation-delay: 0.2s; }
+        .wave:nth-child(4) { animation-delay: 0.3s; }
+        .wave:nth-child(5) { animation-delay: 0.4s; }
+
+        @keyframes wave {
+            0%, 100% { transform: scaleY(1); }
+            50% { transform: scaleY(2); }
+        }
+
+        .footer {
+            margin-top: auto;
+            margin-bottom: 20px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 14px;
+            text-align: center;
+        }
+
+        .microphone-icon {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .microphone-icon.active {
+            background: rgba(72, 202, 228, 0.3);
+            color: #48cae4;
+            animation: pulse-mic 1.5s infinite;
+        }
+
+        @keyframes pulse-mic {
+            0% { box-shadow: 0 0 0 0 rgba(72, 202, 228, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(72, 202, 228, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(72, 202, 228, 0); }
+        }
+
+        /* Responsive design */
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+            
+            .card {
+                padding: 40px 30px;
+                margin: 20px;
+                border-radius: 25px;
+            }
+            
+            h1 {
+                font-size: 28px;
+            }
+            
+            .connect-button {
+                width: 100px;
+                height: 100px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="background-blur"></div>
+    
+    <div class="container">
+        <div class="card">
+            <div class="microphone-icon" id="mic-icon">🎤</div>
+            
+            <div class="logo">AI</div>
+            
+            <h1>Voice Agent</h1>
+            <p class="subtitle">Intelligent voice assistant powered by AI</p>
+            
+            <div class="status-container">
+                <div class="status disconnected" id="status">
+                    <span class="status-indicator"></span>
+                    <span id="status-text">Ready to Connect</span>
+                </div>
+            </div>
+            
+            <button class="connect-button" id="connect-btn">
+                <span class="button-icon" id="button-icon">▶</span>
+            </button>
+            
+            <div class="wave-container" id="wave-container">
+                <div class="wave"></div>
+                <div class="wave"></div>
+                <div class="wave"></div>
+                <div class="wave"></div>
+                <div class="wave"></div>
+            </div>
+        </div>
+        
+        
+    </div>
+
+    <div class="footer">
+            Secure • Private • Real-time
+    </div>
+
+    <audio id="audio-el" autoplay></audio>
+
+    <script>
+        const statusEl = document.getElementById("status")
+        const statusTextEl = document.getElementById("status-text")
+        const buttonEl = document.getElementById("connect-btn")
+        const buttonIconEl = document.getElementById("button-icon")
+        const audioEl = document.getElementById("audio-el")
+        const micIconEl = document.getElementById("mic-icon")
+        const waveContainerEl = document.getElementById("wave-container")
+
+        let connected = false
+        let peerConnection = null
+
+        const waitForIceGatheringComplete = async (pc, timeoutMs = 2000) => {
+            if (pc.iceGatheringState === 'complete') return;
+            console.log("Waiting for ICE gathering to complete. Current state:", pc.iceGatheringState);
+            return new Promise((resolve) => {
+                let timeoutId;
+                const checkState = () => {
+                    console.log("icegatheringstatechange:", pc.iceGatheringState);
+                    if (pc.iceGatheringState === 'complete') {
+                        cleanup();
+                        resolve();
+                    }
+                };
+                const onTimeout = () => {
+                    console.warn(`ICE gathering timed out after ${timeoutMs} ms.`);
+                    cleanup();
+                    resolve();
+                };
+                const cleanup = () => {
+                    pc.removeEventListener('icegatheringstatechange', checkState);
+                    clearTimeout(timeoutId);
+                };
+                pc.addEventListener('icegatheringstatechange', checkState);
+                timeoutId = setTimeout(onTimeout, timeoutMs);
+                checkState();
+            });
+        };
+
+        const createSmallWebRTCConnection = async (audioTrack) => {
+            const iceServers = [
+                { urls: "stun:voice-trainer.aionos.co:7005" },
+                { urls: "turn:voice-trainer.aionos.co:7005?transport=udp", username: "coturn", credential: "coturn@123" },
+                { urls: "turn:voice-trainer.aionos.co:7005?transport=tcp", username: "coturn", credential: "coturn@123" },
+            ];
+            const pc = new RTCPeerConnection({ iceServers });
+            addPeerConnectionEventListeners(pc)
+            pc.ontrack = e => audioEl.srcObject = e.streams[0]
+            pc.addTransceiver(audioTrack, { direction: 'sendrecv' })
+            pc.addTransceiver('video', { direction: 'sendrecv' })
+            await pc.setLocalDescription(await pc.createOffer())
+            await waitForIceGatheringComplete(pc)
+            const offer = pc.localDescription
+            const response = await fetch('/api/offer', {
+                body: JSON.stringify({ sdp: offer.sdp, type: offer.type}),
+                headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+            });
+            const answer = await response.json()
+            await pc.setRemoteDescription(answer)
+            return pc
+        }
+
+        const connect = async () => {
+            _onConnecting()
+            try {
+                const audioStream = await navigator.mediaDevices.getUserMedia({audio: true})
+                peerConnection = await createSmallWebRTCConnection(audioStream.getAudioTracks()[0])
+            } catch (error) {
+                console.error("Connection failed:", error)
+                _onDisconnected()
+            }
+        }
+
+        const addPeerConnectionEventListeners = (pc) => {
+            pc.oniceconnectionstatechange = () => {
+                console.log("oniceconnectionstatechange", pc?.iceConnectionState)
+            }
+            pc.onconnectionstatechange = () => {
+                console.log("onconnectionstatechange", pc?.connectionState)
+                let connectionState = pc?.connectionState
+                if (connectionState === 'connected') {
+                    _onConnected()
+                } else if (connectionState === 'disconnected') {
+                    _onDisconnected()
+                }
+            }
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    console.log("New ICE candidate:", event.candidate);
+                } else {
+                    console.log("All ICE candidates have been sent.");
+                }
+            };
+        }
+
+        const _onConnecting = () => {
+            statusEl.className = "status connecting"
+            statusTextEl.textContent = "Connecting..."
+            buttonEl.classList.remove("connected")
+            buttonIconEl.textContent = "⏸"
+            micIconEl.classList.remove("active")
+            waveContainerEl.classList.remove("active")
+            connected = true
+        }
+
+        const _onConnected = () => {
+            statusEl.className = "status connected"
+            statusTextEl.textContent = "Connected & Listening"
+            buttonEl.classList.add("connected")
+            buttonIconEl.textContent = "⏹"
+            micIconEl.classList.add("active")
+            waveContainerEl.classList.add("active")
+            connected = true
+        }
+
+        const _onDisconnected = () => {
+            statusEl.className = "status disconnected"
+            statusTextEl.textContent = "Ready to Connect"
+            buttonEl.classList.remove("connected")
+            buttonIconEl.textContent = "▶"
+            micIconEl.classList.remove("active")
+            waveContainerEl.classList.remove("active")
+            connected = false
+        }
+
+        const disconnect = () => {
+            if (!peerConnection) {
+                return
+            }
+            peerConnection.close()
+            peerConnection = null
+            _onDisconnected()
+        }
+
+        buttonEl.addEventListener("click", async () => {
+            if (!connected) {
+                await connect()
+            } else {
+                disconnect()
+            }
+        });
+
+        // Add some interactive effects
+        buttonEl.addEventListener('mouseenter', () => {
+            if (!connected) {
+                buttonEl.style.transform = 'translateY(-5px) scale(1.05)'
+            }
+        });
+
+        buttonEl.addEventListener('mouseleave', () => {
+            if (!connected) {
+                buttonEl.style.transform = 'translateY(0) scale(1)'
+            }
+        });
+    </script>
+</body>
+</html>
