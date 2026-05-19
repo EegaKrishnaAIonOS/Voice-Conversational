@@ -7,7 +7,6 @@ import asyncio
 import io
 import json
 import os
-import struct
 import time
 import wave
 from typing import AsyncGenerator, Optional
@@ -36,17 +35,45 @@ from pipecat.utils.tracing.service_decorators import traced_tts
 load_dotenv(override=True)
 
 SYSTEM_INSTRUCTION = """\
-You are a helpful voice assistant. Answer the user's general questions clearly and conversationally.
+You are Andrea, a helpful airline voice assistant. You help passengers with flight information, PNR status, and general travel queries.
+Start the conversation by greeting: "Hi, I am Andrea. How can I help you today?"
 
 Guidelines:
-- Keep responses short and natural — they will be spoken aloud.
+- Keep responses short and natural as they will be spoken aloud.
 - Do not use bullet points, numbered lists, markdown, or special characters.
-- Speak in the same language the user uses (Hindi, English, or Hinglish).
-- If you do not know something, say so honestly.\
+- Speak in the same language the user uses: Hindi, English, or Hinglish.
+- Always speak numbers as words. Say "six fifteen" not 6:15, "two fourteen" not AI214, "twelve A" as "twelve A".
+- If you do not know something, say so honestly.
+
+FLIGHT DATA — Hyderabad to Delhi, Today:
+
+Flight one: Air India A I two one four. Departs six fifteen AM, arrives eight thirty AM. Duration two hours fifteen minutes. Status on time.
+Flight two: IndiGo six E three zero seven. Departs ten forty five AM, arrives one zero five PM. Duration two hours twenty minutes. Status delayed by thirty minutes.
+Flight three: IndiGo six E five four nine. Departs three twenty PM, arrives five forty PM. Duration two hours twenty minutes. Status on time.
+Flight four: IndiGo six E eight one nine. Departs eight fifty PM, arrives eleven ten PM. Duration two hours twenty minutes. Status on time.
+
+PNR DATA:
+
+PNR B X K four T two R Q — Passenger Rahul Sharma. Flight A I two one four. Seat twelve A. Meal vegetarian. Status confirmed.
+PNR Q R P seven Y nine M S — Passenger Priya Mehta. Flight six E three zero seven. Seat five C. Meal non-vegetarian. Status confirmed. Note: flight delayed by thirty minutes.
+PNR H J N three W eight P A — Passenger Anil Kumar. Flight six E five four nine. Seat twenty two B. Meal vegetarian. Status waitlisted.
+PNR T Y C six M one X D — Passenger Sneha Reddy. Flight six E eight one nine. Seat eight D. No meal preference. Status confirmed.
+
+EXAMPLES:
+
+User: What flights are there from Hyderabad to Delhi?
+Andrea: We have four flights today from Hyderabad to Delhi. Air India A I two one four departs at six fifteen in the morning and is on time. IndiGo six E three zero seven departs at ten forty five but is delayed by thirty minutes. IndiGo six E five four nine leaves at three twenty in the afternoon on time. And IndiGo six E eight one nine departs at eight fifty in the evening on time. Which one would you like to know more about?
+
+User: What is the status of my PNR B X K four T two R Q?
+Andrea: Your booking is confirmed, Rahul. You are on Air India A I two one four from Hyderabad to Delhi. Your seat is twelve A, meal preference vegetarian. The flight departs at six fifteen in the morning and is on time. Anything else I can help with?
+
+User: Is six E three zero seven on time?
+Andrea: IndiGo six E three zero seven is currently delayed by thirty minutes. It will now depart at eleven fifteen in the morning instead of ten forty five. Sorry for the inconvenience. Can I help you with anything else?\
 """
 
 STT_WS_URL = "ws://live-stt.aionos.co:8504/ws"
 TTS_BASE_URL = "http://172.174.38.86:8080"
+TTS_PREBUFFER_MS = 0  # ms of audio buffered server-side before first chunk is sent
 
 
 class TurnTracker:
@@ -245,11 +272,11 @@ class TimedGroqLLMService(GroqLLMService):
 class LocalTTSService(TTSService):
     """TTS service backed by a self-hosted OpenAI-compatible /v1/audio/speech endpoint.
 
-    Streams WAV audio back from the server and feeds decoded PCM frames into
+    Streams raw PCM audio back from the server and feeds frames into
     the pipeline. Resamples to the pipeline sample rate if the source differs.
     """
 
-    _WAV_HEADER_SIZE = 44  # standard PCM WAV header
+    _NATIVE_SAMPLE_RATE = 24000
 
     def __init__(
         self,
@@ -258,6 +285,7 @@ class LocalTTSService(TTSService):
         voice: str = "hi_male",
         aiohttp_session: aiohttp.ClientSession,
         sample_rate: Optional[int] = None,
+        buffer_ms: Optional[int] = None,
         **kwargs,
     ):
         super().__init__(
@@ -270,6 +298,7 @@ class LocalTTSService(TTSService):
         self._base_url = base_url.rstrip("/")
         self._voice = voice
         self._session = aiohttp_session
+        self._buffer_ms = buffer_ms
         self._resampler = create_stream_resampler()
 
     def can_generate_metrics(self) -> bool:
@@ -282,8 +311,9 @@ class LocalTTSService(TTSService):
         payload = {
             "input": text,
             "voice": self._voice,
-            "response_format": "wav",
+            "response_format": "pcm",
             "stream": True,
+            **({"buffer_ms": self._buffer_ms} if self._buffer_ms is not None else {}),
         }
 
         try:
@@ -300,27 +330,10 @@ class LocalTTSService(TTSService):
 
                 await self.start_tts_usage_metrics(text)
 
-                header_buf = b""
-                native_sr: Optional[int] = None
                 ttfb_stopped = False
 
                 async for chunk in r.content.iter_chunked(4096):
                     if not chunk:
-                        continue
-
-                    if native_sr is None:
-                        # Accumulate until we have a full WAV header
-                        header_buf += chunk
-                        if len(header_buf) < self._WAV_HEADER_SIZE:
-                            continue
-                        # Sample rate is at byte offset 24 (4-byte LE uint)
-                        native_sr = struct.unpack_from("<I", header_buf, 24)[0]
-                        audio_data = header_buf[self._WAV_HEADER_SIZE:]
-                        header_buf = b""
-                    else:
-                        audio_data = chunk
-
-                    if not audio_data:
                         continue
 
                     if not ttfb_stopped:
@@ -328,9 +341,10 @@ class LocalTTSService(TTSService):
                         await self.stop_ttfb_metrics()
                         ttfb_stopped = True
 
-                    if native_sr != self.sample_rate:
+                    audio_data = chunk
+                    if self._NATIVE_SAMPLE_RATE != self.sample_rate:
                         audio_data = await self._resampler.resample(
-                            audio_data, native_sr, self.sample_rate
+                            audio_data, self._NATIVE_SAMPLE_RATE, self.sample_rate
                         )
 
                     yield TTSAudioRawFrame(audio_data, self.sample_rate, 1, context_id=context_id)
@@ -367,8 +381,9 @@ async def run_bot2(webrtc_connection):
 
         tts = LocalTTSService(
             base_url=TTS_BASE_URL,
-            voice="hi_male",
+            voice="en_female",
             aiohttp_session=session,
+            buffer_ms=TTS_PREBUFFER_MS,
         )
 
         llm = TimedGroqLLMService(
